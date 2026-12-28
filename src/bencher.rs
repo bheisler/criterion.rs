@@ -669,26 +669,31 @@ impl<'a, 'b, A: AsyncExecutor, M: Measurement> AsyncBencher<'a, 'b, A, M> {
     ///
     /// # Example
     ///
+    /// Enable the `async_futures` feature to use `FuturesExecutor`.
+    ///
+    /// The future returned by the routine cannot borrow its input through
+    /// the mutable reference. Here, [`std::mem::take`] moves the vector into
+    /// the future without cloning it in the timed routine.
+    ///
     /// ```rust
-    /// use criterion::{criterion_group, criterion_main, BatchSize, Criterion};
     /// use criterion::async_executor::FuturesExecutor;
-    ///
-    /// fn create_scrambled_data() -> Vec<u64> {
-    ///     # vec![]
-    ///     // ...
-    /// }
-    ///
-    /// // The sorting algorithm to test
-    /// async fn sort(data: &mut [u64]) {
-    ///     // ...
-    /// }
+    /// use criterion::{criterion_group, criterion_main, BatchSize, Criterion};
     ///
     /// fn bench(c: &mut Criterion) {
-    ///     let data = create_scrambled_data();
+    ///     let data = vec![3, 1, 2];
     ///
-    ///     c.bench_function("with_setup", move |b| {
-    ///         // This will avoid timing the clone call.
-    ///         b.iter_batched(|| data.clone(), |mut data| async move { sort(&mut data).await }, BatchSize::SmallInput)
+    ///     c.bench_function("with_setup", |b| {
+    ///         b.to_async(FuturesExecutor).iter_batched_ref(
+    ///             || data.clone(),
+    ///             |input| {
+    ///                 let mut values = std::mem::take(input);
+    ///                 async move {
+    ///                     values.sort_unstable();
+    ///                     values
+    ///                 }
+    ///             },
+    ///             BatchSize::SmallInput,
+    ///         )
     ///     });
     /// }
     ///
